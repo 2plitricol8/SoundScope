@@ -20,7 +20,7 @@
   <button id="startBtn" class="primary">▶ Avvia</button>
   <button id="demoBtn" title="Segnale simulato, senza microfono">Demo</button>
   <button id="meterToggle" class="toggle active" title="Mostra / nascondi il pannello del fonometro per ingrandire i grafici" aria-pressed="true">Fonometro</button>
-  <span class="credit">SoundScope by P.Litrico &amp; IA</span>
+  <span class="credit">SoundScope by PL &amp; IA</span>
   <span id="status" class="status">Fermo</span>
 </header>
 
@@ -29,13 +29,26 @@
 <main>
   <section class="views">
     <nav class="tabs" role="tablist">
-      <button data-tab="scope" class="active">Oscilloscopio + Spettro</button>
+      <button data-tab="spectrum" class="active">Spettro</button>
+      <button data-tab="scope">Oscilloscopio</button>
       <button data-tab="sgram">Spettrogramma</button>
       <button data-tab="bands">Ottave / Terzi</button>
       <button data-tab="meter" class="only-narrow">Fonometro</button>
     </nav>
 
-    <div class="tab active" id="tab-scope">
+    <div class="tab active" id="tab-spectrum">
+      <div class="ctrls">
+        <label>FFT <select id="fftSize"></select></label>
+        <label>Finestra <select id="window"></select></label>
+        <label>Media <select id="avg" class="num"></select></label>
+        <label class="chk"><input id="logf" type="checkbox" checked> Asse log</label>
+        <span class="grp"><label>Y min <select id="ymin" class="num"></select></label> <label>max <select id="ymax" class="num"></select></label></span>
+      </div>
+      <div class="plot grow"><canvas id="spectrum"></canvas></div>
+      <div id="specInfo" class="info">&nbsp;</div>
+    </div>
+
+    <div class="tab" id="tab-scope">
       <div class="ctrls">
         <label>Base tempi <select id="tdiv"></select></label>
         <label>Verticale <select id="vdiv"></select></label>
@@ -46,17 +59,7 @@
       </div>
       <div class="plot grow"><canvas id="scope"></canvas></div>
       <div id="scopeInfo" class="info">&nbsp;</div>
-      <div class="ctrls">
-        <label>FFT <select id="fftSize"></select></label>
-        <label>Finestra <select id="window"></select></label>
-        <label>Media <select id="avg" class="num"></select></label>
-        <label class="chk"><input id="logf" type="checkbox" checked> Asse log</label>
-        <label>Y min <select id="ymin" class="num"></select></label>
-        <label>max <select id="ymax" class="num"></select></label>
       </div>
-      <div class="plot grow"><canvas id="spectrum"></canvas></div>
-      <div id="specInfo" class="info">&nbsp;</div>
-    </div>
 
     <div class="tab" id="tab-sgram">
       <div class="ctrls">
@@ -70,8 +73,7 @@
     <div class="tab" id="tab-bands">
       <div class="ctrls">
         <label>Bande <select id="bandFrac"><option value="3">1/3 d'ottava</option><option value="1">Ottave</option></select></label>
-        <label>Y min <select id="bMin" class="num"></select></label>
-        <label>max <select id="bMax" class="num"></select></label>
+        <span class="grp"><label>Y min <select id="bMin" class="num"></select></label> <label>max <select id="bMax" class="num"></select></label></span>
       </div>
       <div class="plot grow"><canvas id="bands"></canvas></div>
       <div id="bandInfo" class="info">&nbsp;</div>
@@ -118,7 +120,7 @@
   </aside>
 </main>
 
-<footer id="diag" class="diag">SoundScope Web 0.1.3</footer>
+<footer id="diag" class="diag">SoundScope Web 0.1.4</footer>
 
 <script type="module" src="app.js"></script>
 </body>

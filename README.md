@@ -26,9 +26,9 @@ Con `?demo` nell'indirizzo parte subito il segnale simulato.
 
 * **Avvia** apre il microfono (la prima volta Safari chiede il permesso). **Demo** genera un segnale simulato
   (tono a 1 kHz, rumore di fondo, un "battito di mani" a banda larga, un tono a 440 Hz).
-* **Oscilloscopio + Spettro**: base tempi, scala verticale, trigger (auto/libero, fronte, livello), blocco; FFT da 1024 a 32768,
-  finestre Hann/Blackman-Harris/Flat-top/Rettangolare, media, asse log/lin. Il picco e il THD si mostrano solo se c'e'
+* **Spettro** (scheda iniziale, occupa tutto lo schermo): FFT da 1024 a 32768, finestre Hann/Blackman-Harris/Flat-top/Rettangolare, media, asse log/lin. Il picco e il THD si mostrano solo se c'e'
   davvero un tono (prominenza ≥ 20 dB), altrimenti compare "nessun tono dominante".
+* **Oscilloscopio** (scheda a parte, per lasciare tutto lo schermo allo spettro): base tempi, scala verticale, trigger (auto/libero, fronte, livello), blocco.
 * **Spettrogramma** e **Ottave / Terzi**. I limiti degli assi (Y min/max, livello di trigger, media) si scelgono con la ruota
   di selezione, senza tastiera; dopo la calibrazione gli assi si spostano da soli su valori tondi.
 * **Fonometro**: livelli come nell'app desktop. Il pulsante **Fonometro** in alto (verde = visibile) nasconde il pannello per

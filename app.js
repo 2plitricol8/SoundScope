@@ -592,7 +592,7 @@ $("resetBtn").onclick = () => { if (S.running) { S.meter.resetStats(); histSerie
 
 // ------------------------------------------------------------------ ciclo di disegno
 function diagLine() {
-  const parts = [`SoundScope Web 0.1.3`];
+  const parts = [`SoundScope Web 0.1.4`];
   if (S.running) {
     parts.push(`${Math.round(S.fs)} Hz`);
     if (S.kind === "mic" && S.trackSettings) {
@@ -604,7 +604,7 @@ function diagLine() {
   return parts.join("  |  ");
 }
 
-let tabNow = "scope", frameCount = 0, lastDiag = 0;
+let tabNow = "spectrum", frameCount = 0, lastDiag = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   S.frames++;
@@ -614,17 +614,19 @@ function frame(now) {
     if (S.running && S.kind === "mic" && S.trackSettings && (S.trackSettings.autoGainControl || S.trackSettings.noiseSuppression || S.trackSettings.echoCancellation))
       showWarn("Il sistema sta ancora elaborando il microfono (AGC / soppressione rumore / eco): toni e livelli possono risultare alterati.");
   }
-  const inScope = tabNow === "scope", meterVisible = $("meterPanel").offsetParent !== null;
+  const meterVisible = $("meterPanel").offsetParent !== null;
   if (!S.running) {
-    if (inScope) { const a = drawScope(); drawSpectrum(null); void a; }
+    if (tabNow === "scope") drawScope();
+    else if (tabNow === "spectrum") drawSpectrum(null);
     else if (tabNow === "bands") drawBands(now);
     else if (tabNow === "sgram") drawSpectrogram(now);
     if (meterVisible) drawHist();
     return;
   }
-  if (inScope) {
+  if (tabNow === "scope") {
     const info = drawScope();
     if (info) $("scopeInfo").textContent = `Vpp ${info.vpp.toFixed(3)} FS · RMS ${info.rms.toFixed(1)} dBFS`;
+  } else if (tabNow === "spectrum") {
     const sp = computeSpectrum();
     if (now - (frame.specInfoT || 0) > 120) { frame.specInfoT = now; updateSpecInfo(sp); }
     drawSpectrum(sp);
@@ -648,7 +650,7 @@ const mq = window.matchMedia("(max-width: 900px)");
 function placeMeter() {
   const aside = $("meterPanel");
   if (mq.matches) { $("tab-meter").appendChild(aside); aside.classList.add("in-tab"); }
-  else { document.querySelector("main").appendChild(aside); aside.classList.remove("in-tab"); if (tabNow === "meter") document.querySelector('.tabs button[data-tab="scope"]').click(); }
+  else { document.querySelector("main").appendChild(aside); aside.classList.remove("in-tab"); if (tabNow === "meter") document.querySelector('.tabs button[data-tab="spectrum"]').click(); }
 }
 mq.addEventListener("change", placeMeter);
 placeMeter();
