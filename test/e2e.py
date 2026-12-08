@@ -24,7 +24,9 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: logs.append("PAGEERROR " + str(e)))
 
     # ---- demo
-    pg.goto(URL); pg.click("#demoBtn"); pg.wait_for_timeout(2500)
+    pg.goto(URL); pg.wait_for_timeout(500)
+    ok(pg.inner_text("#specFreeze").strip() == "\u275a\u275a Blocca", "pulsante Blocca: testo corretto al primo avvio")
+    pg.click("#demoBtn"); pg.wait_for_timeout(2500)
     pg.screenshot(path=f"{out}/web_scope.png")
     ok(pg.is_visible("#spectrum") and not pg.is_visible("#scope"), "scheda iniziale: solo spettro")
     hh = pg.evaluate("document.getElementById('spectrum').getBoundingClientRect().height")
