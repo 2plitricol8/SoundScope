@@ -42,9 +42,11 @@
         <label>Finestra <select id="window"></select></label>
         <label>Media <select id="avg" class="num"></select></label>
         <label class="chk"><input id="logf" type="checkbox" checked> Asse log</label>
+        <label>Note <select id="noteStyle"><option value="it">Do Re Mi</option><option value="en">C D E</option><option value="off">Off</option></select></label>
+        <label>La <select id="a4"></select></label>
         <span class="grp"><label>Y min <select id="ymin" class="num"></select></label> <label>max <select id="ymax" class="num"></select></label></span>
       </div>
-      <div class="plot grow"><canvas id="spectrum"></canvas></div>
+      <div class="plot grow"><canvas id="spectrum"></canvas><button id="specFreeze" class="floatbtn" aria-pressed="false" title="Blocca lo spettro per leggerlo; toccando il grafico leggi frequenza, livello e nota">\u275a\u275a Blocca</button></div>
       <div id="specInfo" class="info">&nbsp;</div>
     </div>
 
@@ -120,7 +122,7 @@
   </aside>
 </main>
 
-<footer id="diag" class="diag">SoundScope Web 0.1.4</footer>
+<footer id="diag" class="diag">SoundScope Web 0.1.6</footer>
 
 <script type="module" src="app.js"></script>
 </body>

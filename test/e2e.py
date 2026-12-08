@@ -1,0 +1,126 @@
+"""Collaudo end-to-end in Chromium headless: demo + microfono finto (WAV a 1 kHz). Uso: python3 test/e2e.py [cartella_screenshot]"""
+import sys, wave, struct, math, os, time
+from playwright.sync_api import sync_playwright
+
+out = sys.argv[1] if len(sys.argv) > 1 else "/tmp/e2e"
+os.makedirs(out, exist_ok=True)
+wav = os.path.join(out, "tone.wav")
+fs = 48000
+with wave.open(wav, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(fs)
+    w.writeframes(b"".join(struct.pack("<h", int(32767 * 0.1 * math.sin(2 * math.pi * 1000 * i / fs))) for i in range(fs * 40)))
+
+URL = "http://localhost:8765/index.html"
+errors = []
+ok = lambda c, m: (print(("OK   " if c else "FAIL ") + m), None if c else errors.append(m))
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                f"--use-file-for-fake-audio-capture={wav}", "--autoplay-policy=no-user-gesture-required"])
+    ctx = b.new_context(viewport={"width": 1180, "height": 820}, permissions=["microphone"])
+    pg = ctx.new_page()
+    logs = []
+    pg.on("console", lambda m: logs.append(m.text) if m.type in ("error", "warning") else None)
+    pg.on("pageerror", lambda e: logs.append("PAGEERROR " + str(e)))
+
+    # ---- demo
+    pg.goto(URL); pg.click("#demoBtn"); pg.wait_for_timeout(2500)
+    pg.screenshot(path=f"{out}/web_scope.png")
+    ok(pg.is_visible("#spectrum") and not pg.is_visible("#scope"), "scheda iniziale: solo spettro")
+    hh = pg.evaluate("document.getElementById('spectrum').getBoundingClientRect().height")
+    ok(hh > 350, f"spettro a tutta altezza ({hh:.0f}px)")
+    pg.click('.tabs button[data-tab="scope"]'); pg.wait_for_timeout(1200); pg.screenshot(path=f"{out}/web_osc.png")
+    ok(pg.is_visible("#scope") and "Vpp" in pg.inner_text("#scopeInfo"), "scheda oscilloscopio con Vpp/RMS")
+    pg.click('.tabs button[data-tab="spectrum"]')
+    info = pg.inner_text("#specInfo"); print("specInfo:", info)
+    ok("Picco 99" in info or "Picco 100" in info, "demo: tono a 1 kHz riconosciuto")
+    ok("Nota Si5 +21 cent" in info, "demo: 1 kHz = Si5 +21 cent")
+    pg.select_option("#noteStyle", "en"); pg.wait_for_timeout(500)
+    ok("Nota B5 +21 cent" in pg.inner_text("#specInfo"), "notazione C D E")
+    pg.select_option("#a4", "442"); pg.wait_for_timeout(500)
+    ok("Nota B5 +" in pg.inner_text("#specInfo") and "cent" in pg.inner_text("#specInfo"), "diapason 442 accettato")
+    pg.select_option("#noteStyle", "off"); pg.wait_for_timeout(500)
+    ok("Nota" not in pg.inner_text("#specInfo"), "note spente")
+    pg.select_option("#noteStyle", "it"); pg.select_option("#a4", "440"); pg.wait_for_timeout(600)
+    # ---- blocco dello spettro + cursore
+    clip = pg.evaluate("(() => { const r = document.getElementById('spectrum').getBoundingClientRect(); return {x: r.x, y: r.y, width: r.width, height: r.height}; })()")
+    pg.click("#specFreeze"); pg.wait_for_timeout(300)
+    ok(pg.evaluate("window.__soundscope.isFrozen()"), "spettro bloccato")
+    ok("BLOCCATO" in pg.inner_text("#specInfo") and "Riprendi" in pg.inner_text("#specFreeze"), "indicazioni di blocco")
+    info1 = pg.inner_text("#specInfo"); shot1 = pg.screenshot(clip=clip); pg.wait_for_timeout(1800)
+    ok(pg.inner_text("#specInfo") == info1, "testo fermo durante il blocco")
+    ok(pg.screenshot(clip=clip) == shot1, "grafico identico dopo 1,8 s (fermo)")
+    ok(float(pg.inner_text("#bigVal")) != 0 and pg.inner_text("#bigVal") not in ("", "\u2014"), "il fonometro continua a girare")
+    W = clip["width"]; pw = W - 52; import math as _m
+    x = 44 + pw * (_m.log10(1000 / 20) / _m.log10(24000 / 20))
+    pg.mouse.click(clip["x"] + x, clip["y"] + clip["height"] / 2); pg.wait_for_timeout(300)
+    cur = pg.evaluate("window.__soundscope.getCursor()"); print("cursore:", cur)
+    ok(cur and abs(float(cur[0].split()[0]) - 1000) < 25, "cursore: frequenza vicino a 1 kHz")
+    ok(cur and "Si5" in cur[-1] or (cur and "Do6" in cur[-1]) or (cur and "La5" in cur[-1]) or (cur and "La#5" in cur[-1]), "cursore: nota del punto")
+    pg.screenshot(path=f"{out}/web_blocco.png")
+    pg.select_option("#ymax", "-10"); pg.wait_for_timeout(300)
+    ok(pg.screenshot(clip=clip) != shot1, "da bloccato si puo' cambiare la scala Y")
+    pg.select_option("#ymax", "0")
+    pg.click("#specFreeze"); pg.wait_for_timeout(500)
+    ok(not pg.evaluate("window.__soundscope.isFrozen()") and "BLOCCATO" not in pg.inner_text("#specInfo"), "ripresa dal blocco")
+    pg.screenshot(path=f"{out}/web_nota.png")
+    big = pg.inner_text("#bigVal"); print("big:", big)
+    ok(big not in ("—", ""), "demo: il fonometro mostra un livello")
+    for tab in ("sgram", "bands"):
+        pg.click(f'.tabs button[data-tab="{tab}"]'); pg.wait_for_timeout(2500); pg.screenshot(path=f"{out}/web_{tab}.png")
+    pg.click('.tabs button[data-tab="spectrum"]')
+    # calibrazione con il tono demo (-17 dBFS RMS circa) a 94 dB
+    pg.click("#calBtn"); pg.fill("#calRef", "94"); pg.wait_for_timeout(2500); pg.click("#calDo"); pg.wait_for_timeout(600)
+    msg = pg.inner_text("#calMsg"); print("cal:", msg)
+    ok("Calibrato" in msg, "calibrazione eseguita")
+    ok("dB SPL" in pg.inner_text("#calNote"), "nota: livelli in dB SPL")
+    ok("94" in pg.input_value("#ymax") or float(pg.input_value("#ymax")) > 50, "asse Y spostato dopo la calibrazione")
+    pg.wait_for_timeout(1500); pg.screenshot(path=f"{out}/web_calibrated.png")
+    pg.click("#demoBtn"); pg.wait_for_timeout(300)
+    ok(pg.inner_text("#status") == "Fermo", "demo fermata")
+
+    # ---- microfono (finto)
+    pg.click("#startBtn"); pg.wait_for_timeout(4500)
+    st = pg.inner_text("#status"); print("status:", st, "|", pg.inner_text("#diag"))
+    ok("Acquisizione" in st, "microfono avviato")
+    info = pg.inner_text("#specInfo"); print("specInfo:", info)
+    ok("Picco 1000" in info or "Picco 999" in info, "mic: 1 kHz riconosciuto")
+    # sinusoide 0.1 di ampiezza: RMS = 0.1/sqrt2 -> -23.01 dBFS
+    raw = pg.evaluate("window.__soundscope.S.meter.rawLeqDbfs(2,'Z').level"); print("Leq Z dBFS:", raw)
+    ok(abs(raw + 23.01) < 0.3, f"livello atteso -23.01 dBFS (letto {raw:.2f})")
+    ok(float(pg.evaluate("window.__soundscope.S.fs")) in (44100, 48000), "frequenza di campionamento valida")
+    ok("Nota Si5" in info, "mic: Si5")
+    pg.screenshot(path=f"{out}/web_mic.png")
+    # dopo lo stop il fonometro si ferma e i pulsanti tornano
+    pg.click("#startBtn"); pg.wait_for_timeout(300)
+    ok("Avvia" in pg.inner_text("#startBtn"), "microfono fermato")
+
+    # ---- layout stretto (iPad portrait / telefono): il fonometro diventa una scheda
+    pg.set_viewport_size({"width": 768, "height": 1024})
+    pg.click("#demoBtn"); pg.wait_for_timeout(1500)
+    ok(pg.is_visible('.tabs button[data-tab="meter"]'), "layout stretto: scheda Fonometro presente")
+    pg.click('.tabs button[data-tab="meter"]'); pg.wait_for_timeout(1200); pg.screenshot(path=f"{out}/web_narrow_meter.png")
+    ok(pg.is_visible("#bigVal"), "layout stretto: fonometro visibile")
+    pg.click('.tabs button[data-tab="spectrum"]'); pg.wait_for_timeout(800); pg.screenshot(path=f"{out}/web_narrow_scope.png")
+    b.close()
+
+# ---- armonica dominante: fondamentale 220 Hz (La3) con seconda armonica piu' forte
+wav2 = os.path.join(out, "voce.wav")
+amps = [0.025, 0.10, 0.05, 0.03, 0.02]
+with wave.open(wav2, "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(fs)
+    w.writeframes(b"".join(struct.pack("<h", int(32767 * sum(a * math.sin(2 * math.pi * 220 * (k + 1) * i / fs + k) for k, a in enumerate(amps)))) for i in range(fs * 40)))
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                f"--use-file-for-fake-audio-capture={wav2}", "--autoplay-policy=no-user-gesture-required"])
+    pg = b.new_context(viewport={"width": 1133, "height": 744}, permissions=["microphone"]).new_page()
+    pg.goto(URL); pg.click("#startBtn"); pg.wait_for_timeout(4500)
+    info = pg.inner_text("#specInfo"); print("voce:", info)
+    ok("Nota La3" in info and "2" in info and "armonica" in info, "armonica dominante: nota La3 dalla fondamentale")
+    pg.screenshot(path=f"{out}/web_nota_armonica.png")
+    b.close()
+
+bad = [l for l in logs if "favicon" not in l]
+print("console:", bad[:5])
+ok(not bad, "nessun errore in console")
+sys.exit(1 if errors else 0)

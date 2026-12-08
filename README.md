@@ -28,6 +28,18 @@ Con `?demo` nell'indirizzo parte subito il segnale simulato.
   (tono a 1 kHz, rumore di fondo, un "battito di mani" a banda larga, un tono a 440 Hz).
 * **Spettro** (scheda iniziale, occupa tutto lo schermo): FFT da 1024 a 32768, finestre Hann/Blackman-Harris/Flat-top/Rettangolare, media, asse log/lin. Il picco e il THD si mostrano solo se c'e'
   davvero un tono (prominenza ≥ 20 dB), altrimenti compare "nessun tono dominante".
+* **Blocca / Riprendi** (pulsante in alto a destra sul grafico dello spettro): congela spettro, picco, nota e testo per leggerli con calma;
+  l'acquisizione e il fonometro continuano. Da bloccato **tocca (o clicca) il grafico**: compaiono un cursore con frequenza, livello e nota
+  del punto, e puoi cambiare la scala Y e l'asse log/lin. Il cursore funziona anche dal vivo (tieni premuto il dito). Fermando l'acquisizione
+  il blocco resta visibile; avviando una nuova sessione si sblocca da solo.
+* **Nota musicale** (scheda Spettro): quando c'e' un tono, sotto il grafico compare il nome della nota con lo scarto in cent
+  (`Nota La4 +3 cent (440.0 Hz)`) e un riquadro grande in alto a sinistra con indicatore di intonazione (verde entro 5 cent).
+  Il menu **Note** sceglie Do Re Mi / C D E / spento; **La** imposta il diapason (430–450 Hz, default 440; le scelte vengono ricordate).
+  Notazione scientifica: La4 = 440 Hz e Do4 e' il "do centrale" (in alcuni testi italiani lo stesso do si chiama Do3).
+  Se la riga piu' forte e' un'armonica (voce, molti strumenti) l'app risale alla fondamentale e lo segnala; il THD e' riferito alla fondamentale.
+  Limiti: un suono alla volta (nessun accordo), nessuna nota se il segnale e' rumore; per le note gravi usa FFT 16384 o 32768
+  (a 8192 la risoluzione e' 5,9 Hz, troppo poca sotto circa 100 Hz); con vibrato la nota oscilla; strumenti con sole armoniche dispari e
+  fondamentale debole (clarinetto) possono essere letti un'ottava+quinta sopra; fondamentali sotto 55 Hz non vengono cercate (ronzio di rete).
 * **Oscilloscopio** (scheda a parte, per lasciare tutto lo schermo allo spettro): base tempi, scala verticale, trigger (auto/libero, fronte, livello), blocco.
 * **Spettrogramma** e **Ottave / Terzi**. I limiti degli assi (Y min/max, livello di trigger, media) si scelgono con la ruota
   di selezione, senza tastiera; dopo la calibrazione gli assi si spostano da soli su valori tondi.

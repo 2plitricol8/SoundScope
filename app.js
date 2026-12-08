@@ -95,6 +95,7 @@ function setupSession(fs, kind, devKey) {
   S.prevOffset = S.meter.offsetDb;
   rescaleForOffset(0, S.meter.offsetDb);
   S.running = true;
+  if (typeof setSpecFrozen === "function" && specFrozen) setSpecFrozen(false);
   sgReset();
   updateButtons();
 }
@@ -321,7 +322,41 @@ for (const n of [1024, 2048, 4096, 8192, 16384, 32768]) $("fftSize").append(new 
 $("fftSize").value = "8192";
 for (const k of Object.keys(D.WINDOWS)) $("window").append(new Option(k, D.WINDOWS[k]));
 let specMs = null, specDb = null, specKey = "";
-let lastTone = null;
+let lastTone = null, lastNote = null, lastSp = null;
+let lastCursorLines = null, specFrozen = null, specCols = new Float32Array(0), specCursorX = null;
+for (let v = 430; v <= 450; v++) $("a4").append(new Option(v + " Hz", v));
+$("a4").value = store.get("soundscope.a4", "440");
+if (!$("a4").value) $("a4").value = "440";
+$("noteStyle").value = store.get("soundscope.noteStyle", "it");
+if (!$("noteStyle").value) $("noteStyle").value = "it";
+$("a4").onchange = () => store.set("soundscope.a4", $("a4").value);
+$("noteStyle").onchange = () => { store.set("soundscope.noteStyle", $("noteStyle").value); lastNote = null; };
+
+function fmtCents(c) { const r = Math.round(c); return r === 0 ? "0" : (r > 0 ? "+" : "\u2212") + Math.abs(r); }
+
+function drawNoteOverlay(ctx, L, T, noteState, hold = false) {
+  if (!noteState || $("noteStyle").value === "off") return;
+  const age = hold ? 0 : performance.now() - noteState.t;
+  if (age > 900) return;
+  const n = noteState.note, c = n.cents;
+  const col = Math.abs(c) <= 5 ? "#4ade80" : Math.abs(c) <= 15 ? "#f59e0b" : "#f87171";
+  ctx.save();
+  ctx.globalAlpha = age < 450 ? 1 : 1 - (age - 450) / 450;
+  const x0 = L + 10, y0 = T + 8, w = 150, h = 96;
+  ctx.fillStyle = "rgba(11,15,20,0.78)"; ctx.strokeStyle = "#2a3441"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, w, h, 8) : ctx.rect(x0, y0, w, h); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col; ctx.font = '700 40px -apple-system, "SF Pro Display", "Segoe UI", sans-serif'; ctx.textAlign = "left";
+  ctx.fillText(n.label, x0 + 10, y0 + 42);
+  ctx.font = '600 14px ui-monospace, "SF Mono", Menlo, monospace'; ctx.fillStyle = "#dbe4ee";
+  ctx.fillText(fmtCents(c) + " cent", x0 + 10, y0 + 62);
+  // indicatore di intonazione: -50 .. +50 cent
+  const bx = x0 + 10, bw = w - 20, by = y0 + 76;
+  ctx.fillStyle = "#2a3441"; ctx.fillRect(bx, by, bw, 4);
+  ctx.fillStyle = "#4ade80"; ctx.fillRect(bx + bw * 0.45, by - 2, bw * 0.1, 8);
+  const mx = bx + bw * (0.5 + Math.max(-50, Math.min(50, c)) / 100);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(mx, by - 5); ctx.lineTo(mx - 5, by - 11); ctx.lineTo(mx + 5, by - 11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
 
 function computeSpectrum() {
   const n = parseInt($("fftSize").value), win = $("window").value;
@@ -335,12 +370,13 @@ function computeSpectrum() {
   return { ms: S.avg, n, win };
 }
 
-function drawSpectrum(sp) {
+function drawSpectrum(sp, frozen = null) {
   const ctx = begin(vSpec), W = vSpec.w, H = vSpec.h;
   ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, W, H);
   const L = 44, R = 8, T = 6, B = 18, pw = W - L - R, ph = H - T - B;
   const ymin = parseFloat($("ymin").value), ymax = parseFloat($("ymax").value);
-  const logf = $("logf").checked, nyq = S.fs / 2, fmin = 20, fmax = nyq;
+  const fsx = frozen ? frozen.fs : S.fs;
+  const logf = $("logf").checked, nyq = fsx / 2, fmin = 20, fmax = nyq;
   const xOf = (f) => (logf ? (Math.log10(Math.max(f, fmin)) - Math.log10(fmin)) / (Math.log10(fmax) - Math.log10(fmin)) : f / fmax) * pw + L;
   const fOf = (x) => (logf ? Math.pow(10, Math.log10(fmin) + ((x - L) / pw) * (Math.log10(fmax) - Math.log10(fmin))) : ((x - L) / pw) * fmax);
   const yOf = (v) => T + ((ymax - v) / (ymax - ymin)) * ph;
@@ -358,9 +394,12 @@ function drawSpectrum(sp) {
     if (!logf || String(f)[0] !== "5" || f >= 500) { ctx.fillStyle = COL.text; ctx.textAlign = "center"; ctx.fillText(fmtHz(f), x, H - 4); }
   }
   ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillStyle = COL.text;
-  ctx.fillText(S.meter && S.meter.calibrated ? "dB SPL" : "dBFS", 0, 0); ctx.restore();
+  const cal = frozen ? frozen.cal : S.meter && S.meter.calibrated;
+  ctx.fillText(cal ? "dB SPL" : "dBFS", 0, 0); ctx.restore();
   if (!sp) return;
-  const off = S.meter.offsetDb, df = S.fs / sp.n, ms = sp.ms, nb = ms.length;
+  const off = frozen ? frozen.off : S.meter.offsetDb, df = fsx / sp.n, ms = sp.ms, nb = ms.length;
+  const tone = frozen ? frozen.tone : lastTone;
+  if (specCols.length !== pw) specCols = new Float32Array(pw);
   if (!specDb || specDb.length !== nb) specDb = new Float32Array(nb);
   for (let i = 0; i < nb; i++) specDb[i] = 10 * Math.log10(Math.max(ms[i], 1e-20)) + off;
   ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
@@ -376,34 +415,77 @@ function drawSpectrum(sp) {
       v = -Infinity;
       for (let i = Math.max(0, Math.ceil(ka)); i <= Math.min(nb - 1, Math.floor(kb)); i++) if (specDb[i] > v) v = specDb[i];
     }
+    specCols[px] = v;
     const y = yOf(v);
     first ? ctx.moveTo(L + px, y) : ctx.lineTo(L + px, y); first = false;
   }
   ctx.strokeStyle = COL.spec; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.lineTo(L + pw, T + ph); ctx.lineTo(L, T + ph); ctx.closePath(); ctx.fillStyle = "rgba(56,189,248,0.16)"; ctx.fill();
-  if (lastTone) {
-    const x = xOf(lastTone.freq), y = yOf(lastTone.db);
+  if (tone) {
+    const x = xOf(tone.freq), y = yOf(tone.db);
     ctx.fillStyle = "#f59e0b"; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill();
-    ctx.textAlign = x > L + pw - 70 ? "right" : "left"; ctx.fillText(lastTone.freq.toFixed(1) + " Hz", x + (x > L + pw - 70 ? -8 : 8), y - 6);
+    ctx.textAlign = x > L + pw - 70 ? "right" : "left"; ctx.fillText(tone.freq.toFixed(1) + " Hz", x + (x > L + pw - 70 ? -8 : 8), y - 6);
   }
+  ctx.restore();
+  drawNoteOverlay(ctx, L, T, frozen ? frozen.note : lastNote, !!frozen);
+  drawCursor(ctx, { L, T, pw, ph, fOf, yOf, cal });
+  if (frozen) {                                           // etichetta "BLOCCATO"
+    ctx.font = '700 12px -apple-system, "Segoe UI", sans-serif'; ctx.textAlign = "right"; ctx.fillStyle = "#f59e0b";
+    ctx.fillText("BLOCCATO", L + pw - 8, T + 56);
+  }
+}
+
+// cursore: tocco / mouse sul grafico mostra frequenza, livello e nota del punto
+function drawCursor(ctx, g) {
+  if (specCursorX === null) return;
+  const px = Math.floor(specCursorX - g.L);
+  if (px < 0 || px >= g.pw || !specCols.length) return;
+  const f = g.fOf(g.L + px + 0.5), v = specCols[px], x = g.L + px + 0.5, y = g.yOf(v);
+  ctx.save();
+  ctx.setLineDash([3, 3]); ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, g.T); ctx.lineTo(x, g.T + g.ph); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#e2e8f0"; ctx.beginPath(); ctx.arc(x, Math.max(g.T, Math.min(g.T + g.ph, y)), 4, 0, 7); ctx.fill();
+  const lines = [`${f >= 1000 ? f.toFixed(0) : f.toFixed(1)} Hz`, `${fmtDb(v)} ${g.cal ? "dB SPL" : "dBFS"}`];
+  const style = $("noteStyle").value;
+  if (style !== "off") { const n = D.noteFromFreq(f, parseFloat($("a4").value) || 440, style); if (n) lines.push(`${n.label} ${fmtCents(n.cents)} cent`); }
+  ctx.font = '600 12px ui-monospace, "SF Mono", Menlo, monospace';
+  lastCursorLines = lines;
+  const bw = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 16, bh = lines.length * 16 + 8;
+  const bx = x + 12 + bw > g.L + g.pw ? x - 12 - bw : x + 12, by = Math.max(g.T + 2, Math.min(g.T + g.ph - bh - 2, y - bh / 2));
+  ctx.fillStyle = "rgba(11,15,20,0.88)"; ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#f1f5f9"; ctx.textAlign = "left";
+  lines.forEach((s, i) => ctx.fillText(s, bx + 8, by + 17 + i * 16));
   ctx.restore();
 }
 
 function updateSpecInfo(sp) {
   const el = $("specInfo");
-  if (!sp) { lastTone = null; el.textContent = S.running ? "Raccolta dati…" : " "; return; }
+  if (!sp) { lastTone = null; el.textContent = S.running ? "Raccolta dati…" : " "; return; }
   const pk = D.dominantPeak(sp.ms, S.fs, sp.n, 20, sp.win);
   const prom = D.toneProminenceDb(sp.ms, pk.freq, S.fs, sp.n, sp.win);
   const unit = S.meter.calibrated ? "dB SPL" : "dBFS";
   const res = `risoluzione ${(S.fs / sp.n).toFixed(2)} Hz`;
   if (isFinite(pk.freq) && prom >= D.TONE_MIN_PROMINENCE_DB) {
     const lvl = D.toDb(pk.power) + S.meter.offsetDb;
-    const t = D.thd(sp.ms, S.fs, sp.n, pk.freq, sp.win);
+    const fund = D.estimateFundamental(sp.ms, S.fs, sp.n, pk.freq, sp.win);      // se il picco e' un'armonica, risale alla fondamentale
+    const t = D.thd(sp.ms, S.fs, sp.n, fund.freq, sp.win);
     lastTone = { freq: pk.freq, db: lvl };
-    el.textContent = `Picco ${pk.freq.toFixed(1)} Hz · tono (integrato) ${fmtDb(lvl)} ${unit} · THD ${isFinite(t) ? (t * 100).toFixed(2) + " %" : "—"} · ${res}`;
+    let txt = `Picco ${pk.freq.toFixed(1)} Hz · tono (integrato) ${fmtDb(lvl)} ${unit} · THD ${isFinite(t) ? (t * 100).toFixed(2) + " %" : "\u2014"} · ${res}`;
+    const style = $("noteStyle").value;
+    if (style !== "off") {
+      const note = D.noteFromFreq(fund.freq, parseFloat($("a4").value) || 440, style);
+      if (note) {
+        lastNote = { note, f0: fund.freq, divisor: fund.divisor, t: performance.now() };
+        const cs = fmtCents(note.cents);
+        txt = `Nota ${note.label} ${cs} cent (${note.exactHz.toFixed(1)} Hz)` +
+          (fund.divisor > 1 ? ` \u00b7 fondamentale ${fund.freq.toFixed(1)} Hz, il picco \u00e8 la ${fund.divisor}\u00aa armonica` : "") + " \u00b7 " + txt;
+      }
+    }
+    el.textContent = txt;
   } else {
     lastTone = null;
-    el.textContent = `Nessun tono dominante (rumore a banda larga) · ${res}`;
+    el.textContent = `Nessun tono dominante (rumore a banda larga) \u00b7 ${res}`;
   }
 }
 
@@ -592,7 +674,7 @@ $("resetBtn").onclick = () => { if (S.running) { S.meter.resetStats(); histSerie
 
 // ------------------------------------------------------------------ ciclo di disegno
 function diagLine() {
-  const parts = [`SoundScope Web 0.1.4`];
+  const parts = [`SoundScope Web 0.1.6`];
   if (S.running) {
     parts.push(`${Math.round(S.fs)} Hz`);
     if (S.kind === "mic" && S.trackSettings) {
@@ -617,7 +699,7 @@ function frame(now) {
   const meterVisible = $("meterPanel").offsetParent !== null;
   if (!S.running) {
     if (tabNow === "scope") drawScope();
-    else if (tabNow === "spectrum") drawSpectrum(null);
+    else if (tabNow === "spectrum") specFrozen ? drawSpectrum(specFrozen.sp, specFrozen) : drawSpectrum(null);
     else if (tabNow === "bands") drawBands(now);
     else if (tabNow === "sgram") drawSpectrogram(now);
     if (meterVisible) drawHist();
@@ -627,9 +709,13 @@ function frame(now) {
     const info = drawScope();
     if (info) $("scopeInfo").textContent = `Vpp ${info.vpp.toFixed(3)} FS · RMS ${info.rms.toFixed(1)} dBFS`;
   } else if (tabNow === "spectrum") {
-    const sp = computeSpectrum();
-    if (now - (frame.specInfoT || 0) > 120) { frame.specInfoT = now; updateSpecInfo(sp); }
-    drawSpectrum(sp);
+    if (specFrozen) drawSpectrum(specFrozen.sp, specFrozen);
+    else {
+      const sp = computeSpectrum();
+      if (sp) lastSp = sp;
+      if (now - (frame.specInfoT || 0) > 120) { frame.specInfoT = now; updateSpecInfo(sp); }
+      drawSpectrum(sp);
+    }
   } else if (tabNow === "sgram") drawSpectrogram(now);
   else if (tabNow === "bands") drawBands(now);
   if (meterVisible) renderMeter(now);
@@ -675,4 +761,32 @@ if (new URLSearchParams(location.search).has("demo")) start("demo");
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => { });
 requestAnimationFrame(frame);
 
-window.__soundscope = { S, D };                    // per i collaudi automatici
+window.__soundscope = { S, D, getCursor: () => lastCursorLines, isFrozen: () => !!specFrozen };                    // per i collaudi automatici
+
+// ------------------------------------------------------------------ blocco dello spettro
+function setSpecFrozen(on) {
+  const btn = $("specFreeze");
+  if (on) {
+    if (!S.running || !lastSp) return;
+    specFrozen = {
+      sp: { ms: Float64Array.from(lastSp.ms), n: lastSp.n, win: lastSp.win },
+      fs: S.fs, off: S.meter ? S.meter.offsetDb : 0, cal: !!(S.meter && S.meter.calibrated),
+      tone: lastTone ? { ...lastTone } : null, note: lastNote ? { ...lastNote } : null,
+      text: $("specInfo").textContent,
+    };
+    $("specInfo").textContent = "BLOCCATO \u00b7 " + specFrozen.text + " \u00b7 tocca il grafico per leggere frequenza, livello e nota";
+  } else {
+    specFrozen = null; specCursorX = null; frame.specInfoT = 0;
+  }
+  btn.classList.toggle("frozen", !!specFrozen);
+  btn.textContent = specFrozen ? "\u25b6 Riprendi" : "\u275a\u275a Blocca";
+  btn.setAttribute("aria-pressed", String(!!specFrozen));
+}
+$("specFreeze").onclick = () => setSpecFrozen(!specFrozen);
+const specCanvas = $("spectrum");
+const setCursor = (e) => { specCursorX = e.offsetX; };
+specCanvas.addEventListener("pointerdown", (e) => { specCanvas.setPointerCapture?.(e.pointerId); setCursor(e); });
+specCanvas.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) setCursor(e); });
+specCanvas.addEventListener("pointerup", () => { if (!specFrozen) specCursorX = null; });
+specCanvas.addEventListener("pointercancel", () => { if (!specFrozen) specCursorX = null; });
+specCanvas.addEventListener("pointerleave", (e) => { if (!specFrozen && e.pointerType === "mouse") specCursorX = null; });

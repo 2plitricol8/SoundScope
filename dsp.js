@@ -304,3 +304,66 @@ export function percentiles(values, ps) {
     return s[lo] + (s[hi] - s[lo]) * (r - lo);
   });
 }
+
+// ------------------------------------------------------------------ note musicali
+const NOTE_NAMES = {
+  it: ["Do", "Do#", "Re", "Re#", "Mi", "Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si"],
+  en: ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"],
+};
+
+/** Nota piu' vicina a f (temperamento equabile). Notazione scientifica: La4 = a4 Hz, Do4 = "do centrale".
+ *  {name, octave, label, midi, cents (-50..+50), exactHz} oppure null. style: "it" (Do Re Mi) o "en" (C D E). */
+export function noteFromFreq(f, a4 = 440, style = "it") {
+  if (!isFinite(f) || f <= 0) return null;
+  const midiF = 69 + 12 * Math.log2(f / a4);
+  const n = Math.round(midiF);
+  const names = NOTE_NAMES[style] || NOTE_NAMES.it;
+  const name = names[((n % 12) + 12) % 12], octave = Math.floor(n / 12) - 1;
+  return { name, octave, label: name + octave, midi: n, cents: (midiF - n) * 100, exactHz: a4 * Math.pow(2, (n - 69) / 12) };
+}
+
+function interpPeakBin(ms, k) {
+  if (k < 1 || k >= ms.length - 1) return k;
+  const a = Math.log(ms[k - 1] + 1e-30), b = Math.log(ms[k] + 1e-30), c = Math.log(ms[k + 1] + 1e-30);
+  const denom = a - 2 * b + c;
+  return denom < 0 ? k + Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom)) : k;
+}
+
+/**
+ * Frequenza fondamentale a partire dal picco dominante f0. Se la riga piu' forte e' un'armonica (voce, strumenti con
+ * fondamentale debole), cerca sotto di essa, a f0/d (d = 6..2), una riga vera: massimo locale, non piu' di 20 dB sotto il
+ * picco, con prominenza >= 10 dB e, per d >= 3, abbastanza armoniche intermedie (esclude ronzio di rete e rumore).
+ * Limiti: suono monofonico; strumenti con sole armoniche dispari e fondamentale debole (clarinetto) possono dare l'ottava+quinta.
+ * Ritorna {freq, divisor}: divisor = 1 se il picco e' la fondamentale.
+ */
+export function estimateFundamental(ms, fs, n, f0, windowName = "hann", opts = {}) {
+  const { minHz = 55, maxDiv = 6, relDb = -20, promDb = 10, interDb = -30, interProm = 8 } = opts;
+  const df = fs / n, k0 = Math.round(f0 / df);
+  let p0 = 0;
+  for (let i = Math.max(k0 - 1, 0); i <= Math.min(k0 + 1, ms.length - 1); i++) p0 = Math.max(p0, ms[i]);
+  if (!(p0 > 0)) return { freq: f0, divisor: 1 };
+  const localPeak = (fc) => {                       // riga piu' forte entro +-2% (minimo 2 bin) da fc
+    const kc = fc / df, w = Math.max(2, Math.ceil(kc * 0.02));
+    let kb = -1, pb = 0;
+    for (let i = Math.max(1, Math.floor(kc - w)); i <= Math.min(ms.length - 2, Math.ceil(kc + w)); i++) if (ms[i] > pb) { pb = ms[i]; kb = i; }
+    if (kb < 1 || ms[kb] < ms[kb - 1] || ms[kb] < ms[kb + 1]) return null;
+    return { k: kb, p: pb, f: interpPeakBin(ms, kb) * df };
+  };
+  for (let d = maxDiv; d >= 2; d--) {
+    const fc = f0 / d;
+    if (fc < minHz) continue;
+    const c = localPeak(fc);
+    if (!c || 10 * Math.log10(c.p / p0) < relDb) continue;
+    if (toneProminenceDb(ms, c.f, fs, n, windowName) < promDb) continue;
+    if (d >= 3) {                                    // armoniche intermedie 2*fc .. (d-1)*fc
+      let found = 0;
+      for (let h = 2; h < d; h++) {
+        const q = localPeak(h * c.f);
+        if (q && 10 * Math.log10(q.p / p0) >= interDb && toneProminenceDb(ms, q.f, fs, n, windowName) >= interProm) found++;
+      }
+      if (found < Math.ceil((d - 2) / 2)) continue;
+    }
+    return { freq: c.f, divisor: d };
+  }
+  return { freq: f0, divisor: 1 };
+}

@@ -74,3 +74,7 @@ body.no-meter .meter:not(.in-tab) { display: none; }
 .meter.in-tab { border: none; margin: 0; padding: 4px 4px 10px; background: transparent; }
 #tab-meter { overflow-y: auto; }
 @media (max-height: 560px) { .plot.grow { min-height: 80px; } }
+
+#spectrum { touch-action: none; cursor: crosshair; }
+.floatbtn { position: absolute; top: 8px; right: 8px; z-index: 2; min-height: 40px; padding: 4px 14px; background: rgba(22,28,36,0.9); border-color: #475569; font-weight: 600; }
+.floatbtn.frozen { background: #92400e; border-color: #f59e0b; color: #fef3c7; }
