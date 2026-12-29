@@ -266,12 +266,17 @@ const NOMINAL_THIRD = ["25", "31.5", "40", "50", "63", "80", "100", "125", "160"
   "5k", "6.3k", "8k", "10k", "12.5k", "16k", "20k"];
 const NOMINAL_OCTAVE = ["31.5", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 
-/** {centers: Float64Array, labels: string[]}; fraction = 1 (ottave) o 3 (terzi). */
+/** {centers: Float64Array, labels: string[]}; fraction = 1 (ottave), 3 (terzi) o 6 (sesti d'ottava).
+ *  Per i sesti le etichette sono quelle dei terzi sulle bande pari, vuote sulle dispari (centri intermedi). */
 export function bandCenters(fraction) {
   let k0, k1, labels;
   if (fraction === 1) { k0 = -5; k1 = 5; labels = NOMINAL_OCTAVE; }
   else if (fraction === 3) { k0 = -16; k1 = 14; labels = NOMINAL_THIRD; }
-  else throw new Error("fraction deve essere 1 o 3");
+  else if (fraction === 6) {
+    k0 = -32; k1 = 27;
+    labels = Array.from({ length: k1 - k0 }, (_, i) => (i % 2 === 0 ? NOMINAL_THIRD[i / 2] : ""));
+  }
+  else throw new Error("fraction deve essere 1, 3 o 6");
   const centers = new Float64Array(k1 - k0);
   for (let i = 0; i < centers.length; i++) centers[i] = 1000 * Math.pow(G10, (k0 + i) / fraction);
   return { centers, labels: labels.slice() };

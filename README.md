@@ -45,7 +45,10 @@ Con `?demo` nell'indirizzo parte subito il segnale simulato.
   (a 8192 la risoluzione e' 5,9 Hz, troppo poca sotto circa 100 Hz); con vibrato la nota oscilla; strumenti con sole armoniche dispari e
   fondamentale debole (clarinetto) possono essere letti un'ottava+quinta sopra; fondamentali sotto 55 Hz non vengono cercate (ronzio di rete).
 * **Oscilloscopio** (scheda a parte, per lasciare tutto lo schermo allo spettro): base tempi, scala verticale, trigger (auto/libero, fronte, livello), blocco.
-* **Spettrogramma** e **Ottave / Terzi**. I limiti degli assi (Y min/max, livello di trigger, media) si scelgono con la ruota
+* **Spettrogramma** e **Ottave / Terzi / Sesti**: le bande si scelgono tra ottave, 1/3 e 1/6 d'ottava (la scelta viene ricordata).
+  A 1/6 l'app usa una FFT da 32768 punti (a 48 kHz servono circa 0,7 s di segnale prima del primo grafico) perche' a bassa frequenza
+  le bande sono larghe pochi hertz. L'interruttore **Colori per frequenza** colora gli istogrammi dal rosso scuro (basse) al violetto (alte)
+  passando per rosso, arancio, giallo, verde, azzurro e blu; spento restano azzurri. I limiti degli assi (Y min/max, livello di trigger, media) si scelgono con la ruota
   di selezione, senza tastiera; dopo la calibrazione gli assi si spostano da soli su valori tondi.
 * **Fonometro**: livelli come nell'app desktop. Il pulsante **Fonometro** in alto (verde = visibile) nasconde il pannello per
   dare tutta la larghezza a spettro e oscilloscopio; la scelta viene ricordata. Nascosto, il pannello non si aggiorna, ma le

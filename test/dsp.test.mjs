@@ -150,3 +150,21 @@ test("fondamentale: ronzio di rete e rumore non vengono scambiati per fondamenta
   const r = analyse(harmonics(500, [0.3], 16384, 48000, () => 0.02 * rnd()));
   assert.equal(r.fund.divisor, 1);
 });
+
+test("bande a 1/6 d'ottava: centri, etichette, potenza proporzionale alla larghezza", () => {
+  const c6 = D.bandCenters(6), c3 = D.bandCenters(3);
+  assert.equal(c6.centers.length, 59); assert.equal(c6.labels.length, 59);
+  close(c6.centers[0], 25.12, 0.05, "primo centro"); assert.ok(c6.centers[58] < 21000 && c6.centers[58] > 19000);
+  for (let i = 0; i < c3.centers.length; i++) {            // i centri pari dei sesti coincidono con i terzi, e hanno la stessa etichetta
+    close(c6.centers[2 * i], c3.centers[i], c3.centers[i] * 1e-9, "centro " + i);
+    assert.equal(c6.labels[2 * i], c3.labels[i]); if (2 * i + 1 < c6.labels.length) assert.equal(c6.labels[2 * i + 1], "");
+  }
+  const fs = 48000, n = 32768, ms = new Float64Array(n / 2 + 1).fill(1);          // spettro piatto: potenza ∝ larghezza di banda
+  const p6 = D.bandLevels(ms, fs, n, c6.centers, 6), p3 = D.bandLevels(ms, fs, n, c3.centers, 3);
+  for (const i of [20, 24, 28]) close(p6[2 * i] / p3[i], 0.5, 0.01, "rapporto sesto/terzo " + c3.centers[i].toFixed(0));
+  const x = new Float32Array(n);                                                  // tono a 1 kHz: cade nella banda centrata a 1 kHz
+  for (let i = 0; i < n; i++) x[i] = 0.5 * Math.sin(2 * Math.PI * 1000 * i / fs);
+  const q = D.bandLevels(D.powerSpectrum(x, "hann"), fs, n, c6.centers, 6), kmax = q.indexOf(Math.max(...q));
+  close(c6.centers[kmax], 1000, 1, "banda del tono"); close(10 * Math.log10(q[kmax]), 10 * Math.log10(0.125), 0.1, "livello del tono");
+  assert.throws(() => D.bandCenters(2), /1, 3 o 6/);
+});

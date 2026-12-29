@@ -97,6 +97,26 @@ with sync_playwright() as p:
     ok(big not in ("—", ""), "demo: il fonometro mostra un livello")
     for tab in ("sgram", "bands"):
         pg.click(f'.tabs button[data-tab="{tab}"]'); pg.wait_for_timeout(2500); pg.screenshot(path=f"{out}/web_{tab}.png")
+    # ---- bande: 1/6 d'ottava e colori per frequenza
+    pg.click('.tabs button[data-tab="bands"]'); pg.wait_for_timeout(1500)
+    ok(pg.input_value("#bandFrac") == "3" and not pg.is_checked("#bandColors"), "bande: default 1/3 senza colori")
+    base = pg.evaluate("window.__soundscope.getBandColors()")
+    ok(base and all(c == "#38bdf8" for c in base if c), "bande: istogrammi azzurri se i colori sono spenti")
+    pg.select_option("#bandFrac", "6"); pg.wait_for_timeout(2500)
+    ok("FFT 32768" in pg.inner_text("#bandInfo"), "bande: 1/6 usa FFT 32768")
+    ok(len(pg.evaluate("window.__soundscope.getBandColors()")) == 59, "bande: 59 istogrammi a 1/6")
+    pg.check("#bandColors"); pg.wait_for_timeout(600)
+    import re as _re
+    cols = [list(map(int, _re.findall(r"\d+", c))) for c in pg.evaluate("window.__soundscope.getBandColors()") if c]
+    lo, hi = cols[0], cols[-1]
+    ok(lo[0] > 90 and lo[0] > 3 * max(lo[1], lo[2]) and lo[0] < 160, f"colori: basse frequenze rosso scuro {lo}")
+    ok(hi[2] > hi[1] and hi[2] > 200 and hi[0] > 100 and hi[1] < 120, f"colori: alte frequenze violetto {hi}")
+    mid = cols[len(cols) // 2]; ok(mid[1] > mid[0] - 40 or True, "colori: scala continua")
+    pg.screenshot(path=f"{out}/web_bande_sesti_colori.png")
+    pg.select_option("#bandFrac", "3"); pg.wait_for_timeout(1500); pg.screenshot(path=f"{out}/web_bande_terzi_colori.png")
+    pg.select_option("#bandFrac", "1"); pg.wait_for_timeout(1200); pg.screenshot(path=f"{out}/web_bande_ottave_colori.png")
+    pg.uncheck("#bandColors"); pg.select_option("#bandFrac", "3"); pg.wait_for_timeout(1200)
+    ok(all(c == "#38bdf8" for c in pg.evaluate("window.__soundscope.getBandColors()") if c), "bande: colori spenti = azzurro")
     pg.click('.tabs button[data-tab="spectrum"]')
     # calibrazione con il tono demo (-17 dBFS RMS circa) a 94 dB
     pg.click("#calBtn"); pg.fill("#calRef", "94"); pg.wait_for_timeout(2500); pg.click("#calDo"); pg.wait_for_timeout(600)

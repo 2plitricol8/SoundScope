@@ -541,13 +541,33 @@ function drawSpectrogram(now) {
 }
 
 // ------------------------------------------------------------------ bande
-let bandAvg = null, bandKey = "";
-const BAND_N = 16384;
+let bandAvg = null, bandKey = "", lastBandColors = [];
+// scala cromatica dal rosso scuro (basse) al violetto (alte), interpolata fra questi colori
+const BAND_RAMP = [[0, [122, 12, 12]], [0.14, [220, 38, 38]], [0.28, [249, 115, 22]], [0.42, [234, 179, 8]],
+  [0.56, [34, 197, 94]], [0.70, [6, 182, 212]], [0.84, [59, 130, 246]], [1, [139, 92, 246]]];
+function bandRampColor(t) {
+  t = Math.max(0, Math.min(1, t));
+  for (let i = 1; i < BAND_RAMP.length; i++) {
+    if (t <= BAND_RAMP[i][0]) {
+      const [t0, c0] = BAND_RAMP[i - 1], [t1, c1] = BAND_RAMP[i], f = (t - t0) / (t1 - t0);
+      return c0.map((v, k) => Math.round(v + (c1[k] - v) * f));
+    }
+  }
+  return BAND_RAMP[BAND_RAMP.length - 1][1];
+}
+$("bandFrac").value = store.get("soundscope.bandFrac", "3");
+if (!$("bandFrac").value) $("bandFrac").value = "3";
+$("bandColors").checked = store.get("soundscope.bandColors", "0") === "1";
+$("bandFrac").onchange = () => store.set("soundscope.bandFrac", $("bandFrac").value);
+$("bandColors").onchange = () => store.set("soundscope.bandColors", $("bandColors").checked ? "1" : "0");
+
 function drawBands(now) {
   const ctx = begin(vBands), W = vBands.w, H = vBands.h;
   ctx.fillStyle = "#0b0f14"; ctx.fillRect(0, 0, W, H);
   const L = 44, R = 8, T = 8, B = 22, pw = W - L - R, ph = H - T - B;
   const frac = parseInt($("bandFrac").value), ymin = parseFloat($("bMin").value), ymax = parseFloat($("bMax").value);
+  const colors = $("bandColors").checked;
+  const bandN = frac === 6 ? 32768 : 16384;                 // i sesti, stretti a bassa frequenza, vogliono piu' risoluzione
   const { centers, labels } = D.bandCenters(frac);
   ctx.font = FONT; ctx.lineWidth = 1;
   const yOf = (v) => T + ((ymax - v) / (ymax - ymin)) * ph;
@@ -559,26 +579,35 @@ function drawBands(now) {
   }
   const nb = centers.length, bw = pw / nb;
   let lv = null;
-  if (S.running && S.ring.filled >= BAND_N) {
-    const ms = D.powerSpectrum(S.ring.latest(BAND_N), "hann");
-    const p = D.bandLevels(ms, S.fs, BAND_N, centers, frac), key = frac + ":" + S.fs;
+  if (S.running && S.ring.filled >= bandN) {
+    const ms = D.powerSpectrum(S.ring.latest(bandN), "hann");
+    const p = D.bandLevels(ms, S.fs, bandN, centers, frac), key = frac + ":" + S.fs;
     if (!bandAvg || bandAvg.length !== p.length || bandKey !== key) { bandAvg = Float64Array.from(p); bandKey = key; }
     else for (let i = 0; i < p.length; i++) bandAvg[i] = Number.isNaN(p[i]) ? NaN : 0.6 * bandAvg[i] + 0.4 * p[i];
     lv = bandAvg;
   }
+  // etichette: una ogni `stride` bande, con almeno ~40 px fra l'una e l'altra (per i sesti solo sui centri dei terzi)
+  let stride = Math.max(1, Math.ceil(40 / bw));
+  if (frac === 6 && stride % 2) stride++;
+  lastBandColors = [];
   for (let i = 0; i < nb; i++) {
     const x = L + i * bw;
     if (lv && isFinite(lv[i])) {
       const v = 10 * Math.log10(Math.max(lv[i], 1e-20)) + S.meter.offsetDb;
       const y = Math.max(T, Math.min(T + ph, yOf(v)));
-      const g = ctx.createLinearGradient(0, y, 0, T + ph); g.addColorStop(0, "#38bdf8"); g.addColorStop(1, "#0e4f70");
+      let top = "#38bdf8", bottom = "#0e4f70";
+      if (colors) {
+        const c = bandRampColor(nb > 1 ? i / (nb - 1) : 0);
+        top = `rgb(${c[0]},${c[1]},${c[2]})`; bottom = `rgb(${Math.round(c[0] * 0.38)},${Math.round(c[1] * 0.38)},${Math.round(c[2] * 0.38)})`;
+      }
+      lastBandColors[i] = top;
+      const g = ctx.createLinearGradient(0, y, 0, T + ph); g.addColorStop(0, top); g.addColorStop(1, bottom);
       ctx.fillStyle = g; ctx.fillRect(x + 1, y, Math.max(1, bw - 2), T + ph - y);
     }
-    ctx.fillStyle = COL.text; ctx.textAlign = "center";
-    if (nb <= 12 || i % 2 === 0 || bw > 34) ctx.fillText(labels[i], x + bw / 2, H - 6);
+    if (labels[i] && i % stride === 0) { ctx.fillStyle = COL.text; ctx.textAlign = "center"; ctx.fillText(labels[i], x + bw / 2, H - 6); }
   }
   const unit = S.meter && S.meter.calibrated ? "dB SPL" : "dBFS";
-  $("bandInfo").textContent = lv ? `Livello per banda in ${unit} (FFT ${BAND_N}, Hann, media 0.6). Le bande oltre Nyquist non sono mostrate.` : " ";
+  $("bandInfo").textContent = lv ? `Livello per banda in ${unit} (FFT ${bandN}, Hann, media 0.6). Le bande oltre Nyquist non sono mostrate.` : " ";
 }
 
 // ------------------------------------------------------------------ fonometro
@@ -674,7 +703,7 @@ $("resetBtn").onclick = () => { if (S.running) { S.meter.resetStats(); histSerie
 
 // ------------------------------------------------------------------ ciclo di disegno
 function diagLine() {
-  const parts = [`SoundScope Web 0.1.8`];
+  const parts = [`SoundScope Web 0.1.9`];
   if (S.running) {
     parts.push(`${Math.round(S.fs)} Hz`);
     if (S.kind === "mic" && S.trackSettings) {
@@ -761,7 +790,7 @@ if (new URLSearchParams(location.search).has("demo")) start("demo");
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => { });
 requestAnimationFrame(frame);
 
-window.__soundscope = { S, D, getCursor: () => lastCursorLines, isFrozen: () => !!specFrozen };                    // per i collaudi automatici
+window.__soundscope = { S, D, getBandColors: () => lastBandColors, getCursor: () => lastCursorLines, isFrozen: () => !!specFrozen };                    // per i collaudi automatici
 
 // ------------------------------------------------------------------ blocco dello spettro
 function setSpecFrozen(on) {

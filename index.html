@@ -74,7 +74,8 @@
 
     <div class="tab" id="tab-bands">
       <div class="ctrls">
-        <label>Bande <select id="bandFrac"><option value="3">1/3 d'ottava</option><option value="1">Ottave</option></select></label>
+        <label>Bande <select id="bandFrac"><option value="1">Ottave</option><option value="3">1/3 d'ottava</option><option value="6">1/6 d'ottava</option></select></label>
+        <label class="chk"><input id="bandColors" type="checkbox"> Colori per frequenza</label>
         <span class="grp"><label>Y min <select id="bMin" class="num"></select></label> <label>max <select id="bMax" class="num"></select></label></span>
       </div>
       <div class="plot grow"><canvas id="bands"></canvas></div>
@@ -122,7 +123,7 @@
   </aside>
 </main>
 
-<footer id="diag" class="diag">SoundScope Web 0.1.8</footer>
+<footer id="diag" class="diag">SoundScope Web 0.1.9</footer>
 
 <script type="module" src="app.js"></script>
 </body>
