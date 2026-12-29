@@ -703,7 +703,7 @@ $("resetBtn").onclick = () => { if (S.running) { S.meter.resetStats(); histSerie
 
 // ------------------------------------------------------------------ ciclo di disegno
 function diagLine() {
-  const parts = [`SoundScope Web 0.1.9`];
+  const parts = [`SoundScope Web 0.1.10`];
   if (S.running) {
     parts.push(`${Math.round(S.fs)} Hz`);
     if (S.kind === "mic" && S.trackSettings) {
@@ -803,7 +803,10 @@ function setSpecFrozen(on) {
       tone: lastTone ? { ...lastTone } : null, note: lastNote ? { ...lastNote } : null,
       text: $("specInfo").textContent,
     };
-    $("specInfo").textContent = "BLOCCATO \u00b7 " + specFrozen.text + " \u00b7 tocca il grafico per leggere frequenza, livello e nota";
+    const hint = matchMedia("(pointer: coarse)").matches
+      ? "tocca o trascina sul grafico per leggere \u00b7 doppio tap per riprendere"
+      : "clicca sul grafico per leggere frequenza, livello e nota \u00b7 Spazio per riprendere";
+    $("specInfo").textContent = "BLOCCATO \u00b7 " + specFrozen.text + " \u00b7 " + hint;
   } else {
     specFrozen = null; specCursorX = null; frame.specInfoT = 0;
   }
@@ -836,7 +839,20 @@ document.addEventListener("keyup", (e) => {
 }, true);
 const specCanvas = $("spectrum");
 const setCursor = (e) => { specCursorX = e.offsetX; };
-specCanvas.addEventListener("pointerdown", (e) => { specCanvas.setPointerCapture?.(e.pointerId); setCursor(e); });
+// Touch (iPad/iPhone): un tap sul grafico blocca lo spettro (come Spazio su Mac/PC) con il cursore nel punto toccato;
+// da bloccato si trascina il dito per leggere, e un doppio tap riprende. Il mouse non blocca con il click (usa Spazio o il pulsante).
+let lastTapT = 0, lastTapX = 0;
+specCanvas.addEventListener("pointerdown", (e) => {
+  specCanvas.setPointerCapture?.(e.pointerId);
+  if (e.pointerType !== "mouse") {
+    const t = performance.now();
+    if (specFrozen) {
+      if (t - lastTapT < 350 && Math.abs(e.offsetX - lastTapX) < 30) { lastTapT = 0; setSpecFrozen(false); return; }
+      lastTapT = t; lastTapX = e.offsetX;
+    } else { setCursor(e); setSpecFrozen(true); return; }
+  }
+  setCursor(e);
+});
 specCanvas.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) setCursor(e); });
 specCanvas.addEventListener("pointerup", () => { if (!specFrozen) specCursorX = null; });
 specCanvas.addEventListener("pointercancel", () => { if (!specFrozen) specCursorX = null; });

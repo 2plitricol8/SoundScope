@@ -92,6 +92,8 @@ with sync_playwright() as p:
     pg.select_option("#ymax", "0")
     pg.click("#specFreeze"); pg.wait_for_timeout(500)
     ok(not pg.evaluate("window.__soundscope.isFrozen()") and "BLOCCATO" not in pg.inner_text("#specInfo"), "ripresa dal blocco")
+    pg.mouse.click(clip["x"] + x, clip["y"] + clip["height"] / 2); pg.wait_for_timeout(300)
+    ok(not pg.evaluate("window.__soundscope.isFrozen()"), "il click del mouse sul grafico non blocca")
     pg.screenshot(path=f"{out}/web_nota.png")
     big = pg.inner_text("#bigVal"); print("big:", big)
     ok(big not in ("—", ""), "demo: il fonometro mostra un livello")
@@ -151,6 +153,34 @@ with sync_playwright() as p:
     pg.click('.tabs button[data-tab="meter"]'); pg.wait_for_timeout(1200); pg.screenshot(path=f"{out}/web_narrow_meter.png")
     ok(pg.is_visible("#bigVal"), "layout stretto: fonometro visibile")
     pg.click('.tabs button[data-tab="spectrum"]'); pg.wait_for_timeout(800); pg.screenshot(path=f"{out}/web_narrow_scope.png")
+    b.close()
+
+# ---- touch (iPad/iPhone): tap = blocca, trascina = leggi, doppio tap = riprendi
+with sync_playwright() as p:
+    b = p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"])
+    pg = b.new_context(viewport={"width": 1133, "height": 744}, has_touch=True, is_mobile=False).new_page()
+    pg.goto(URL + "?demo"); pg.wait_for_timeout(2500)
+    clip = pg.evaluate("(() => { const r = document.getElementById('spectrum').getBoundingClientRect(); return {x: r.x, y: r.y, width: r.width, height: r.height}; })()")
+    import math as _m
+    xf = lambda f: clip["x"] + 44 + (clip["width"] - 52) * (_m.log10(f / 20) / _m.log10(24000 / 20))
+    yy = clip["y"] + clip["height"] / 2
+    ok(not pg.evaluate("window.__soundscope.isFrozen()"), "touch: all'inizio non bloccato")
+    pg.touchscreen.tap(xf(1000), yy); pg.wait_for_timeout(300)
+    ok(pg.evaluate("window.__soundscope.isFrozen()"), "touch: un tap sul grafico blocca lo spettro")
+    cur = pg.evaluate("window.__soundscope.getCursor()"); print("touch cursore:", cur)
+    ok(cur and abs(float(cur[0].split()[0]) - 1000) < 40, "touch: il cursore e' nel punto toccato (~1 kHz)")
+    ok("doppio tap" in pg.inner_text("#specInfo") or "Spazio" in pg.inner_text("#specInfo"), "touch: suggerimento nel testo")
+    pg.wait_for_timeout(500)
+    pg.touchscreen.tap(xf(200), yy); pg.wait_for_timeout(300)
+    cur2 = pg.evaluate("window.__soundscope.getCursor()")
+    ok(pg.evaluate("window.__soundscope.isFrozen()") and cur2 and abs(float(cur2[0].split()[0]) - 200) < 15, "touch: da bloccato un tap sposta il cursore (~200 Hz), non riprende")
+    pg.wait_for_timeout(500)
+    pg.touchscreen.tap(xf(3000), yy); pg.wait_for_timeout(60); pg.touchscreen.tap(xf(3000), yy); pg.wait_for_timeout(300)
+    ok(not pg.evaluate("window.__soundscope.isFrozen()"), "touch: doppio tap = riprende")
+    pg.wait_for_timeout(600)
+    pg.touchscreen.tap(xf(1000), yy); pg.wait_for_timeout(60); pg.touchscreen.tap(xf(1000), yy); pg.wait_for_timeout(300)
+    ok(pg.evaluate("window.__soundscope.isFrozen()"), "touch: doppio tap dal vivo blocca (non sblocca subito)")
+    pg.screenshot(path=f"{out}/web_touch_blocco.png")
     b.close()
 
 # ---- armonica dominante: fondamentale 220 Hz (La3) con seconda armonica piu' forte
