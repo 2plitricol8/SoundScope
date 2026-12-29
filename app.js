@@ -674,7 +674,7 @@ $("resetBtn").onclick = () => { if (S.running) { S.meter.resetStats(); histSerie
 
 // ------------------------------------------------------------------ ciclo di disegno
 function diagLine() {
-  const parts = [`SoundScope Web 0.1.7`];
+  const parts = [`SoundScope Web 0.1.8`];
   if (S.running) {
     parts.push(`${Math.round(S.fs)} Hz`);
     if (S.kind === "mic" && S.trackSettings) {
@@ -779,10 +779,32 @@ function setSpecFrozen(on) {
     specFrozen = null; specCursorX = null; frame.specInfoT = 0;
   }
   btn.classList.toggle("frozen", !!specFrozen);
-  btn.textContent = specFrozen ? "\u25b6 Riprendi" : "\u275a\u275a Blocca";
+  btn.querySelector(".lbl").textContent = specFrozen ? "\u25b6 Riprendi" : "\u275a\u275a Blocca";
   btn.setAttribute("aria-pressed", String(!!specFrozen));
 }
 $("specFreeze").onclick = () => setSpecFrozen(!specFrozen);
+
+// Scorciatoia da tastiera (Mac/PC): barra spaziale = Blocca / Riprendi lo spettro, senza muovere il mouse.
+// Con il mouse fermo sul grafico il cursore resta dov'e' e legge i valori del grafico bloccato.
+function isTypingTarget(t) {
+  const tag = t && t.tagName;
+  return tag === "TEXTAREA" || (tag === "INPUT" && t.type !== "checkbox" && t.type !== "button") || !!(t && t.isContentEditable);
+}
+let spaceHandled = false;
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" && e.key !== " ") return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  if (tabNow !== "spectrum" || isTypingTarget(e.target)) return;
+  e.preventDefault(); e.stopPropagation();
+  spaceHandled = true;
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && typeof ae.blur === "function") ae.blur();   // un pulsante col focus non deve ricevere lo "spazio"
+  if (!e.repeat) setSpecFrozen(!specFrozen);
+}, true);
+document.addEventListener("keyup", (e) => {
+  if (!spaceHandled || (e.code !== "Space" && e.key !== " ")) return;
+  spaceHandled = false; e.preventDefault(); e.stopPropagation();
+}, true);
 const specCanvas = $("spectrum");
 const setCursor = (e) => { specCursorX = e.offsetX; };
 specCanvas.addEventListener("pointerdown", (e) => { specCanvas.setPointerCapture?.(e.pointerId); setCursor(e); });

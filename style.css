@@ -78,3 +78,6 @@ body.no-meter .meter:not(.in-tab) { display: none; }
 #spectrum { touch-action: none; cursor: crosshair; }
 .floatbtn { position: absolute; top: 8px; right: 8px; z-index: 2; min-height: 40px; padding: 4px 14px; background: rgba(22,28,36,0.9); border-color: #475569; font-weight: 600; }
 .floatbtn.frozen { background: #92400e; border-color: #f59e0b; color: #fef3c7; }
+.kbd { display: none; margin-left: 8px; padding: 1px 6px; border: 1px solid #64748b; border-radius: 4px; color: #94a3b8; font: 600 10px ui-monospace, "SF Mono", Menlo, monospace; vertical-align: 1px; }
+.floatbtn.frozen .kbd { border-color: #fcd34d; color: #fde68a; }
+@media (hover: hover) and (pointer: fine) { .kbd { display: inline-block; } }

@@ -28,6 +28,10 @@ Con `?demo` nell'indirizzo parte subito il segnale simulato.
   (tono a 1 kHz, rumore di fondo, un "battito di mani" a banda larga, un tono a 440 Hz).
 * **Spettro** (scheda iniziale, occupa tutto lo schermo): FFT da 1024 a 32768, finestre Hann/Blackman-Harris/Flat-top/Rettangolare, media, asse log/lin. Il picco e il THD si mostrano solo se c'e'
   davvero un tono (prominenza ≥ 20 dB), altrimenti compare "nessun tono dominante".
+* **Scorciatoia da tastiera (Mac/PC): barra spaziale = Blocca / Riprendi** nella scheda Spettro. Il mouse puo' restare fermo sul grafico:
+  il cursore resta dov'e' e legge frequenza, livello e nota del grafico bloccato. Funziona anche se un pulsante o un menu ha il focus
+  (non lo attiva); e' ignorata mentre scrivi in un campo di testo (livello di riferimento) e nelle altre schede. Sull'iPad il tasto
+  compare solo con tastiera esterna; l'etichetta «Spazio» sul pulsante si vede solo con mouse/trackpad.
 * **Blocca / Riprendi** (pulsante in alto a destra sul grafico dello spettro): congela spettro, picco, nota e testo per leggerli con calma;
   l'acquisizione e il fonometro continuano. Da bloccato **tocca (o clicca) il grafico**: compaiono un cursore con frequenza, livello e nota
   del punto, e puoi cambiare la scala Y e l'asse log/lin. Il cursore funziona anche dal vivo (tieni premuto il dito). Fermando l'acquisizione
